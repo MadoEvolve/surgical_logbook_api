@@ -2,9 +2,10 @@ from fastapi import APIRouter, HTTPException, Depends
 from typing import Annotated
 from sqlmodel import Session, select
 
-from models import Hospital, HospitalRead, HospitalCreate
+from models import Hospital, HospitalRead, HospitalCreate, User
 from database import get_session
 from schema import ApiResponse 
+from security import get_current_admin
 
 router = APIRouter(prefix="/hospitals", tags=["hospitals"])
 
@@ -24,20 +25,22 @@ async def read_hospital(session: SessionDep, hospital_id: int):
     return ApiResponse(data=hospital)
 
 @router.post("/", status_code=201, response_model=ApiResponse[HospitalRead])
-async def create_hospital(session:SessionDep, hospital: HospitalCreate):
+async def create_hospital(session:SessionDep, hospital: HospitalCreate, current_user:User = Depends(get_current_admin)):
+    # normalise input
+    new_hospital = Hospital.model_validate(hospital)
     # unique
-    exists = session.exec(select(Hospital).where(Hospital.name == hospital.name)).first()
+    exists = session.exec(select(Hospital).where(Hospital.name == new_hospital.name)).first()
     if exists:
         raise HTTPException(status_code=400, detail="Hospital already exists!")
     
-    db_hospital = Hospital.model_validate(hospital)
-    session.add(db_hospital)
+    
+    session.add(new_hospital)
     session.commit()
-    session.refresh(db_hospital)
-    return ApiResponse(data=db_hospital)
+    session.refresh(new_hospital)
+    return ApiResponse(data=new_hospital)
 
 @router.put("/{hospital_id}", response_model=ApiResponse[HospitalRead])
-async def update_hospital(session: SessionDep, hospital_id: int, updated: HospitalCreate):
+async def update_hospital(session: SessionDep, hospital_id: int, updated: HospitalCreate,current_user:User = Depends(get_current_admin)):
     db_hospital = session.get(Hospital, hospital_id)
     if not db_hospital:
         raise HTTPException(status_code=404, detail="Hospital Not Found!")
@@ -49,13 +52,13 @@ async def update_hospital(session: SessionDep, hospital_id: int, updated: Hospit
     
     db_hospital.name = updated.name
     db_hospital.location = updated.location
-    session.add(db_hospital)
+    
     session.commit()
     session.refresh(db_hospital)
     return ApiResponse(data=db_hospital)
 
 @router.delete("/{hospital_id}", status_code=204)
-async def delete_hospital(session: SessionDep,hospital_id: int):
+async def delete_hospital(session: SessionDep,hospital_id: int, current_user:User = Depends(get_current_admin)):
     hospital = session.get(Hospital, hospital_id)
     if not hospital:
         raise HTTPException(status_code=404, detail="Hospital Not Found")

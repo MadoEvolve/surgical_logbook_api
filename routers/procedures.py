@@ -2,9 +2,10 @@ from fastapi import APIRouter, HTTPException, Depends
 from typing import Annotated
 from sqlmodel import Session, select
 
-from models import Procedure, ProcedureCreate, ProcedureRead
+from models import Procedure, ProcedureCreate, ProcedureRead, User
 from database import get_session
-from schema import ApiResponse 
+from schema import ApiResponse
+from security import get_current_admin
 
 router = APIRouter(prefix="/procedures", tags=["Procedures"])
 
@@ -23,43 +24,46 @@ async def read_procedure(procedure_id: int, session: SessionDep):
     return ApiResponse(data=procedure)
 
 @router.post("/", status_code=201, response_model=ApiResponse[ProcedureRead])
-async def create_procedure(procedure: ProcedureCreate, session: SessionDep):
+async def create_procedure(procedure: ProcedureCreate, session: SessionDep, current_user:User = Depends(get_current_admin)):
+    # normalize first
+    new_procedure = Procedure.model_validate(procedure)
     # unique
-    exists = session.exec(select(Procedure).where(Procedure.name == procedure.name)).first()
+    exists = session.exec(select(Procedure).where(Procedure.name == new_procedure.name)).first()
 
     if exists:
         raise HTTPException(status_code=400, detail="Procedure already exists!")
-    new_procedure = Procedure.model_validate(procedure)
+    
     session.add(new_procedure)
     session.commit()
     session.refresh(new_procedure)
     return ApiResponse(data=new_procedure)
 
 @router.put("/{procedure_id}", response_model=ApiResponse[ProcedureRead])
-async def update_procedure(procedure_id: int, updated: ProcedureCreate, session: SessionDep):
+async def update_procedure(procedure_id: int, updated: ProcedureCreate, session: SessionDep, current_user:User = Depends(get_current_admin)):
 
     db_procedure = session.get(Procedure, procedure_id)
 
     if not db_procedure:
         raise HTTPException(status_code=404, detail="Procedure Not Found!")
-    # unique
-     # exclude the current record
+
+
+    # uniqueness check
     exists = session.exec(select(Procedure).where(Procedure.name == updated.name).where(Procedure.id != procedure_id)).first()
 
     if exists:
         raise HTTPException(status_code=400, detail="Procedure name already exists")
 
+    # update do not add new row
     db_procedure.name = updated.name
     db_procedure.specialty = updated.specialty
     
-    session.add(db_procedure)
     session.commit()
     session.refresh(db_procedure)
 
     return ApiResponse(data=db_procedure)
 
 @router.delete("/{procedure_id}", status_code=204)
-async def delete_procedure(procedure_id: int, session: SessionDep):
+async def delete_procedure(procedure_id: int, session: SessionDep, current_user:User = Depends(get_current_admin)):
     procedure = session.get(Procedure, procedure_id)
     if not procedure:
         raise HTTPException(status_code=404, detail="Procedure Not Found")
