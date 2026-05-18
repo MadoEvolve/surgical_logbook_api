@@ -47,6 +47,11 @@ async def update_user(session: SessionDep, user_id:int, updated: UserCreate, cur
     db_user = session.get(User,user_id)
     if not db_user:
         raise HTTPException(status_code=404, detail="User Not Found!")
+    
+    # only admin and current user can update the account
+    if current_user.role != UserRole.admin and current_user.id != user_id:
+        raise HTTPException(status_code=403, detail="Not authorised")
+    
     # unique registration
     exists = session.exec(select(User).where(User.registration == updated.registration).where(User.id != user_id)).first()
     if exists:
@@ -70,7 +75,7 @@ async def delete_user(session: SessionDep,user_id: int,current_user: User = Depe
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
 
-    
+    # only admin and current user can delete the account
     if current_user.role != UserRole.admin and current_user.id != user_id:
         raise HTTPException(status_code=403, detail="Not authorised")
 
