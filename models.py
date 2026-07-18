@@ -83,11 +83,17 @@ class UserCreate(UserBase):
 
 class UserRead(UserBase):
     id: int
+    role: UserRole
 
 class UserLogin(SQLModel):
     registration: str
     password: str
-
+    
+class UserUpdate(SQLModel):
+    username: str
+    registration: str
+    email: EmailStr
+    password: Optional[str] = None
 
 # LOG
 
@@ -129,6 +135,26 @@ class LogCreate(LogBase):
 class LogRead(LogBase):
     id: int
     log_clock: datetime
+
+# for react rendering
+class LogDetailRead(SQLModel):
+    id: int
+
+    user_id : int
+    username : str
+
+    procedure_id: int
+    procedure_name: str
+
+    hospital_id: int
+    hospital_name: str
+
+    role: RoleEnum
+    notes: Optional[str] = None
+    procedure_date: Optional[date] = None
+
+    log_clock: datetime
+
 
 # STATS
 class UserStats(SQLModel):

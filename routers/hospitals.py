@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from typing import Annotated
 from sqlmodel import Session, select
+from sqlalchemy.exc import IntegrityError
 
 from models import Hospital, HospitalRead, HospitalCreate, User
 from database import get_session
@@ -58,10 +59,17 @@ async def update_hospital(session: SessionDep, hospital_id: int, updated: Hospit
     return ApiResponse(data=db_hospital)
 
 @router.delete("/{hospital_id}", status_code=204)
-async def delete_hospital(session: SessionDep,hospital_id: int, current_user:User = Depends(get_current_admin)):
+async def delete_hospital(hospital_id: int,session: SessionDep,current_user: User = Depends(get_current_admin)):
     hospital = session.get(Hospital, hospital_id)
     if not hospital:
-        raise HTTPException(status_code=404, detail="Hospital Not Found")
-    session.delete(hospital)
-    session.commit()
+        raise HTTPException(status_code=404, detail="Hospital not found")
+
+    try:
+        session.delete(hospital)
+        session.commit()
+    # admin can't delete relational db
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=400,
+            detail="Hospital cannot be deleted because it is referenced by one or more surgical logs.")
     

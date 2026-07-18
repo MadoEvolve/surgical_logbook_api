@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from typing import Annotated
 from sqlmodel import Session, select
+from sqlalchemy.exc import IntegrityError
 
 from models import Procedure, ProcedureCreate, ProcedureRead, User
 from database import get_session
@@ -13,7 +14,7 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 @router.get("/", response_model=ApiResponse[list[ProcedureRead]])
 async def read_procedures(session: SessionDep):
-    procedures = session.exec(select(Procedure)).all()
+    procedures = session.exec(select(Procedure).order_by(Procedure.specialty, Procedure.name)).all()
     return ApiResponse(data=procedures)
 
 @router.get("/{procedure_id}", response_model=ApiResponse[ProcedureRead])
@@ -67,5 +68,10 @@ async def delete_procedure(procedure_id: int, session: SessionDep, current_user:
     procedure = session.get(Procedure, procedure_id)
     if not procedure:
         raise HTTPException(status_code=404, detail="Procedure Not Found")
-    session.delete(procedure)
-    session.commit()
+    
+    try:
+        session.delete(procedure)
+        session.commit()
+    except IntegrityError:
+        session.rollback
+        raise HTTPException(status_code=400, detail="Procedure cannot be deleted because it is referenced by one or more surgical logs.")
